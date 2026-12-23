@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { merge, box, cyl, clamp, damp, rand } from './util.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
-const HALF = Math.PI / 2;
+const HALF = Math.PI / 2, TILT = -0.41; // kameranın aşağı eğimi
 
 // Helikopter: kabin çerçevesi, minigun, kollar ve kamera. Kamera kabinin içinde döner.
 export class Rig {
@@ -13,7 +13,7 @@ export class Rig {
     this.root.add(this.cam);
     scene.add(this.root);
     this.angle = 0; this.sweep = 1; this.bank = 0; this.trauma = 0; this.kick = 0; this.barrel = 0;
-    this.yaw = 0; this.pitch = 0; this.approach = 1; this.bead = { a: 0, v: 0, b: 0, u: 0 };
+    this.yaw = 0; this.pitch = 0; this.approach = 1; this.zoom = 0; this.mag = 1; this.last = { x: 0, y: 0 }; this.punch = 0; this.heave = 0; this.bead = { a: 0, v: 0, b: 0, u: 0 };
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const metal = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 60, specular: 0x9a7a5a });
 
@@ -89,10 +89,10 @@ export class Rig {
     this.cam.aspect = aspect;
     // Dikey ekranda FOV az büyür (kalabalık küçülmesin), eksik yan görüşü geniş dönüş kapatır.
     const tall = clamp((1.25 - aspect) / 0.8, 0, 1);
-    this.cam.fov = 55 + tall * 13; this.turn = 0.36 + tall * 0.16;
-    this.gun.position.set(0.03, -0.72 - tall * 0.14, -1.04 - tall * 0.2);
+    this.cam.fov = 55 + tall * 13; this.tan = Math.tan(this.cam.fov * Math.PI / 360); this.turn = 0.36 + tall * 0.16;
+    this.gunY = -0.72 - tall * 0.14; this.gunZ = -1.04 - tall * 0.2;
     this.cam.updateProjectionMatrix();
-    const hw = Math.tan(this.cam.fov * Math.PI / 360) * aspect;
+    const hw = this.tan * aspect;
     const post = 1.1 * Math.tan(Math.min(1.25, Math.atan(hw) + 0.2)) + 0.17; // düz bakışta kadraj dışı, yana bakınca kenarda görünür
     this.left.position.set(-post, -0.2, -1.1); this.right.position.set(post, -0.2, -1.1);
     this.beads.position.set(hw * 0.84, 0.13, -1.02); this.beads.scale.setScalar(0.85);
@@ -105,8 +105,29 @@ export class Rig {
 
   shake(x) { this.trauma = Math.min(1, this.trauma + x); }
 
+  // Yakınlaşınca imlecin altındaki nokta yerinde kalır; imleç kenara gelince görüş o yöne kayar.
+  #look(aim, on, dt) {
+    const { atan, atan2, sin, cos, hypot, sqrt } = Math, old = Math.tan(this.cam.fov * Math.PI / 360), asp = this.cam.aspect;
+    this.zoom = damp(this.zoom, on ? 1 : 0, 11, dt); this.punch = damp(this.punch, 0, 9, dt); this.mag = 1 + this.zoom * 1.3;
+    const tan = this.tan / (this.mag * (1 + this.punch * 0.08));
+    if (Math.abs(tan - old) > 1e-5) {
+      // İmlecin baktığı yönü (az, el) eski görüş açısıyla bul, yenisiyle aynı yöne bakacak dönüşü çöz.
+      let x = aim.x * old * asp, y = aim.y * old, f = this.pitch + TILT;
+      const az = this.yaw - atan2(x, cos(f) - y * sin(f)), el = atan2(y * cos(f) + sin(f), hypot(x, y * sin(f) - cos(f)));
+      x = aim.x * tan * asp; y = aim.y * tan;
+      f = Math.asin(clamp(sin(el) * sqrt((x * x + y * y + 1) / (1 + y * y)), -1, 1)) - atan(y);
+      this.yaw = az + atan2(x, cos(f) - y * sin(f)); this.pitch = f - TILT;
+      this.cam.fov = atan(tan) * 360 / Math.PI; this.cam.updateProjectionMatrix();
+    }
+    const dx = aim.x - this.last.x, dy = aim.y - this.last.y; this.last.x = aim.x; this.last.y = aim.y;
+    if (!on) { this.yaw = damp(this.yaw, -aim.x * this.turn, 7, dt); this.pitch = damp(this.pitch, aim.y * 0.2, 7, dt); return; }
+    const edge = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.7) * 3 * dt, gain = tan / this.tan;
+    const my = this.turn + atan(this.tan * asp) - atan(tan * asp), mp = 0.2 + atan(this.tan) - atan(tan);
+    this.yaw = clamp(this.yaw - dx * this.turn * gain - edge(aim.x), -my, my); this.pitch = clamp(this.pitch + dy * 0.2 * gain + edge(aim.y) * 0.5, -mp, mp);
+  }
+
   // aim: ekran koordinatı (-1..1). steer: oyuncunun yana kayma isteği.
-  update(dt, t, { aim, steer, target, spin, firing, heat, rage, calm }) {
+  update(dt, t, { aim, zoom, steer, target, spin, firing, heat, rage, calm }) {
     if (steer) this.sweep = damp(this.sweep, steer * 3.4, 3, dt);
     else this.sweep = damp(this.sweep, Math.sign(this.sweep || 1), 1.2, dt);
     this.angle += this.sweep * 0.055 * dt;
@@ -116,11 +137,12 @@ export class Rig {
     this.bank = damp(this.bank, -this.sweep * 0.028, 2, dt);
     this.root.rotation.set(0, this.angle, this.bank + Math.sin(t * 0.8) * 0.007);
 
-    this.yaw = damp(this.yaw, -aim.x * this.turn, 7, dt); this.pitch = damp(this.pitch, aim.y * 0.2, 7, dt);
+    this.#look(aim, zoom, dt); this.heave = damp(this.heave, 0, 7, dt);
+    this.gun.position.set(0.03, this.gunY - this.zoom * 0.2 - this.heave * 0.05, this.gunZ + this.heave * 0.16);
     this.trauma = Math.max(0, this.trauma - dt * 1.7);
-    const k = this.trauma * this.trauma * (calm ? 0.25 : 1), n = (s) => Math.sin(t * 61 * s + s * 9) * 0.6 + Math.sin(t * 97 * s + s * 4) * 0.4;
+    const k = this.trauma * this.trauma * (calm ? 0.25 : 1), z = k / this.mag, n = (s) => Math.sin(t * 61 * s + s * 9) * 0.6 + Math.sin(t * 97 * s + s * 4) * 0.4;
     const vib = calm ? 0 : 0.0011;
-    this.cam.rotation.set(-0.41 + this.pitch + n(1) * k * 0.05 + n(3.1) * vib, this.yaw + n(1.31) * k * 0.05, n(0.83) * k * 0.05);
+    this.cam.rotation.set(TILT + this.pitch + n(1) * z * 0.05 + n(3.1) * vib, this.yaw + n(1.31) * z * 0.05, n(0.83) * k * 0.05);
     this.cam.position.set(n(0.7) * k * 0.03, n(1.13) * k * 0.03, 0);
     this.root.updateMatrixWorld(true);
 

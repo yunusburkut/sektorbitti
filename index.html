@@ -17,16 +17,22 @@
 <body data-screen="load">
 <canvas id="view"></canvas>
 <div id="bubbles" aria-hidden="true"></div>
-<div id="flash"></div>
+<div id="glow"></div>
 
 <div id="hud">
-  <div id="score"><strong id="points">0</strong><span id="combo"></span></div>
+  <div id="score"><strong id="points">0</strong></div>
+  <div id="combo"><b id="combonum">0</b><span><i id="combomult">x1</i>kombo</span><div class="track"><u id="combobar"></u></div></div>
   <div id="sector"><label>Oyun sektörü <b id="sectorpct">%100</b></label><div class="track"><u id="sectorbar"></u></div></div>
   <div id="wave"><strong id="wavename">Dalga 1</strong><span id="quota"></span></div>
   <div id="toasts" role="status"></div>
   <div id="cross"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" pathLength="100"/><circle id="heatring" cx="32" cy="32" r="27" pathLength="100"/></svg><i></i><i></i><i></i><i></i><em></em><span id="hitmark"></span></div>
   <button id="rage" type="button"><span class="track"><u id="ragebar"></u></span><b id="ragetext">Göz dönmesi</b></button>
+  <div id="slots">
+    <button id="bomb" type="button" tabindex="-1" aria-label="Bomba"><span class="track"><u id="bombbar"></u></span><svg viewBox="0 0 32 32"><circle cx="14" cy="19" r="9"/><path d="M19 7l5 5-3 3-5-5zM23 8c1-4 4-4 6-2" /></svg><kbd>1</kbd><b>Bomba</b></button>
+    <button id="rocket" type="button" tabindex="-1" aria-label="Roketatar"><span class="track"><u id="rocketbar"></u></span><svg viewBox="0 0 32 32"><path d="M27 5c-7 0-12 4-15 9l6 6c5-3 9-8 9-15zM11 15l-6 1-1 4 5-1zM17 21l-1 6-4 1 1-5zM9 21l-4 6 6-4z"/></svg><kbd>2</kbd><b>Roketatar</b></button>
+  </div>
 </div>
+<canvas id="juice" aria-hidden="true"></canvas>
 
 <div id="banner"><strong id="bigline"></strong><span id="subline"></span></div>
 <div id="radio" role="status"><b id="who"></b><span id="say"></span></div>
@@ -37,7 +43,7 @@
   <p class="lead">Aşağısı game jam. Hepsi oyun yapmış, hepsi anlatacak. Cümlelerini bitirirlerse sektör biter.</p>
   <button class="go" id="play" type="button">Kapıyı aç</button>
   <ul class="keys" id="keys">
-    <li><kbd>Sol tık</kbd> tara</li><li><kbd>Boşluk</kbd> gözün dönsün</li><li><kbd>A</kbd> <kbd>D</kbd> helikopteri kaydır</li><li><kbd>Esc</kbd> dur</li>
+    <li><kbd>Sol tık</kbd> tara</li><li><kbd>Sağ tık</kbd> yaklaş</li><li><kbd>1</kbd> bomba</li><li><kbd>2</kbd> roketatar</li><li><kbd>Boşluk</kbd> gözün dönsün</li><li><kbd>A</kbd> <kbd>D</kbd> helikopteri kaydır</li><li><kbd>Esc</kbd> dur</li>
   </ul>
   <p class="fine">Hiciv ve kurgudur. Vurulanlar kan değil piksel döker.</p>
 </main>

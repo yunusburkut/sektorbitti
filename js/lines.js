@@ -132,8 +132,12 @@ export const RADIO = {
   boss: [['Pilot', 'Usta, sahneye kurucu çıktı. Slaytı var.']],
   bossDown: [['Hayri Usta', 'Sunum bitti.']],
   low: [['Pilot', 'Sektör gidiyor usta, dayanamaz!']],
+  zaaf: [['Hayri Usta', 'Benim hiçbir şeye zaafım yok.'], ['Hayri Usta', 'Herkes bunu bilsin. Benim hiçbir şeye zaafım yok.']],
   usta: [['Pilot', 'Ona sıkma usta. O gerçekten kod yazıyor.']],
 };
+
+// Kombo eşiği ve ekrana patlayan söz
+export const PRAISE = [[10, 'GÜZEL!'], [20, 'HARİKA!'], [35, 'MUAZZAM!'], [50, 'EFSANE!'], [75, 'ACIMASIZ!'], [100, 'DURDURULAMAZ!'], [150, 'SEKTÖR TEMİZ!']];
 
 export const WAVES = ['Kayıt masası', 'Vibe coder akını', 'Açılış konuşması', 'Kurs satanlar', 'Demo günü', 'Yatırımcı turu', 'Mağaza seli'];
 

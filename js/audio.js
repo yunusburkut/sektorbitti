@@ -21,6 +21,8 @@ const LEAD = [
   [[0, 2, 75], [2, 1, 74], [3, 2, 72], [5, 2, 70]], [[0, 3, 72], [3, 2, 70], [5, 2, 67]], [[0, 2, 66], [2, 1, 67], [3, 2, 63], [5, 2, 66]], [[0, 6, 62]],
 ];
 
+const HICAZ = [0, 1, 4, 5, 7, 8, 10];
+
 export class Sound {
   constructor() { this.muted = false; this.level = 0; this.volume = 0.85; this.last = {}; }
 
@@ -104,6 +106,10 @@ export class Sound {
       heart: this.#buf(0.5, (t) => (S(P * 52 * t) * E(-t * 16) + (t > 0.2 ? S(P * 46 * (t - 0.2)) * E(-(t - 0.2) * 18) * 0.8 : 0)) * 1.1),
       roar: this.#buf(1.6, (t) => Math.tanh((low(0.05) * 3 + S(P * (44 + 34 * t) * t)) * 2) * 0.42 * Math.min(1, t * 3) * (1 - t / 1.6)),
       jam: this.#buf(0.45, (t) => (N() * 0.35 * E(-t * 8) + S(P * 2100 * t) * E(-(t % 0.09) * 60) * 0.3) * (1 - t / 0.45)),
+      bell: this.#buf(0.5, (t) => (S(P * 587.33 * t) + S(P * 1762 * t) * 0.35 * E(-t * 14) + S(P * 2349.3 * t) * 0.18 * E(-t * 20)) * E(-t * 9) * 0.34 * Math.min(1, t * 400)),
+      whoosh: this.#buf(0.75, (t) => { const k = 0.05 + 0.5 * E(-((t - 0.16) ** 2) * 60); return low(k) * 1.5 * Math.min(1, t * 30) * E(-t * 3.4); }),
+      whistle: this.#buf(0.95, (t) => S(P * (1750 * t - 620 * t * t)) * 0.16 * Math.min(1, t * 12) * Math.min(1, (0.95 - t) * 12)),
+      boing: this.#buf(0.34, (t) => S(P * (150 * t + 420 * t * t) + 2.2 * S(P * 19 * t)) * E(-t * 7) * 0.6),
       glass: this.#buf(0.16, (t) => (S(P * 3850 * t) + S(P * 5320 * t) * 0.6) * E(-t * 40) * 0.12),
     };
     const A = [820, 1250], O = [520, 900], I = [420, 1900];
@@ -135,6 +141,14 @@ export class Sound {
     if (t - (this.last[name] ?? -9) < gap) return;
     this.last[name] = t;
     this.#fire(name === 'yelp' ? pick(this.yelps) : this.s[name], t, vol, rate * rand(0.94, 1.06), this.sfx, pan);
+  }
+
+  // Kombo sesi: her vuruşta müziğin makamında (re hicaz) bir basamak çıkar.
+  note(step, vol = 0.4, delay = 0) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + delay, n = step < 16 ? step : 8 + step % 8;
+    if (!delay) { if (t - (this.last.note ?? -9) < 0.045) return; this.last.note = t; }
+    this.#fire(this.s.bell, t, vol, 2 ** ((HICAZ[n % 7] + 12 * Math.floor(n / 7)) / 12), this.sfx);
   }
 
   #fire(buffer, t, vol, rate, out, pan = 0) {

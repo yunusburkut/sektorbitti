@@ -22,6 +22,13 @@ export class Ui {
   // Bir kerelik CSS animasyonunu yeniden başlatır.
   pulse(id, cls) { const e = $(id); e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }
 
+  // Ezil, uza, otur. a: ezilme miktarı.
+  bump(id, a, ms = 340) {
+    if (this.calm) return;
+    this.anim ??= {}; this.anim[id]?.cancel();
+    this.anim[id] = $(id).animate([{ transform: `scale(${1 + a}, ${1 - a * 0.6})` }, { transform: `scale(${1 - a * 0.35}, ${1 + a * 0.6})`, offset: 0.3 }, { transform: `scale(${1 + a * 0.18}, ${1 - a * 0.14})`, offset: 0.62 }, { transform: 'none' }], { duration: ms, easing: 'ease-out' });
+  }
+
   cross(x, y, heat, spread, hot) {
     const c = $('cross');
     c.style.transform = `translate(${x}px,${y}px)`;

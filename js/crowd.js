@@ -8,11 +8,15 @@ const SKIN = [0xf0c39c, 0xe0a87c, 0xc98a5e, 0xf5d0ae, 0xa86d47];
 const HOODIE = [0xe4572e, 0x2f8f8b, 0xf2b134, 0xf4ead5, 0x5b6ee1, 0xc23b53, 0x7fae5a, 0xff8f6b, 0x8a5fb0];
 const PANTS = [0x32405c, 0x26252b, 0x5a4a3e, 0x4b5a6a];
 const HAIR = [0x231a17, 0x4a2e1f, 0x7a4a26, 0xc08b45, 0x161417, 0xd6603a];
-const C = (h) => new THREE.Color(h);
+const C = (h) => new THREE.Color(h), FLASH = new THREE.Color(5, 4.4, 3.4);
 
 const _m = new THREE.Matrix4(), _l = new THREE.Matrix4(), _b = new THREE.Matrix4();
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 const _up = new THREE.Vector3(0, 1, 0), _u = new THREE.Vector3(), _h = new THREE.Vector3();
+
+// Ez ve uzat: d yönünde s kat uzar, hacim korunsun diye diğer iki eksende 1/√s kat daralır.
+const along = (m, d, s) => { const a = 1 / Math.sqrt(s), k = s - a; return m.set(a + k * d.x * d.x, k * d.x * d.y, k * d.x * d.z, 0, k * d.x * d.y, a + k * d.y * d.y, k * d.y * d.z, 0, k * d.x * d.z, k * d.y * d.z, a + k * d.z * d.z, 0, 0, 0, 0, 1); };
+const spring = (p, to, dt) => { p.sqv += ((to - p.sq) * 420 - p.sqv * 15) * dt; p.sq = clamp(p.sq + p.sqv * dt, 0.45, 1.7); };
 
 export class Crowd {
   constructor(scene, world) {
@@ -76,7 +80,7 @@ export class Crowd {
     const p = this.#slot();
     if (!p) return null;
     Object.assign(p, {
-      kind, state: 'walk', stage, deadT: 0, t: rand(0, 3), phase: rand(0, 6), hop: 0, broken: false, talk: false, stagger: 0, fear: 0,
+      kind, state: 'walk', stage, deadT: 0, t: rand(0, 3), phase: rand(0, 6), hop: 0, broken: false, talk: false, stagger: 0, fear: 0, sq: 1, sqv: 0, flash: 0,
       scale: rand(1.2, 1.4), hp: 2, speed: rand(1.4, 2.2), yaw: rand(-3, 3), flail: rand(0, 6), typing: false,
       laptop: Math.random() < 0.4, afro: Math.random() < 0.38, specs: Math.random() < 0.35,
     });
@@ -138,6 +142,7 @@ export class Crowd {
       const d = Math.sqrt(d2) || 1;
       p.fear = rand(2, 4.5);
       if (p.state !== 'panic' || Math.random() < 0.1) {
+        if (p.state !== 'panic') p.sqv = 7; // irkilme: önce uzar, sonra kaçar
         p.state = 'panic';
         p.tx = clamp(p.pos.x + dx / d * rand(8, 16) + rand(-5, 5), -24, 24);
         p.tz = clamp(p.pos.z + dz / d * rand(8, 16) + rand(-5, 5), p.stage ? -26 : -17, 18);
@@ -145,14 +150,24 @@ export class Crowd {
     }
   }
 
+  // Vurulma anı: gövde parlar ve ezilir, yay onu geri fırlatır.
+  hit(p, squash) { p.flash = 0.07; this.#tint(p, FLASH); p.sqv = -squash; }
+
+  #tint(p, c) {
+    const { torso, arm } = this.m;
+    c.toArray(torso.instanceColor.array, p.i * 3); c.toArray(arm.instanceColor.array, p.i * 6); c.toArray(arm.instanceColor.array, p.i * 6 + 3);
+    torso.instanceColor.needsUpdate = arm.instanceColor.needsUpdate = true;
+  }
+
   kill(p, dir, power, shatter) {
+    this.hit(p, 0); p.sq = 0.5;
     p.state = 'dead'; p.deadT = 0; p.talk = false; p.broken = shatter; p.rest = false; p.fade = rand(5, 8);
     const s = p.scale;
     if (!shatter) {
       const b = p.body;
       b.p.set(p.pos.x, p.pos.y + p.hop + s, p.pos.z);
       b.q.setFromAxisAngle(_up, p.yaw);
-      b.v.set(dir.x * power + rand(-1.5, 1.5), rand(3.5, 6.5), dir.z * power + rand(-1.5, 1.5));
+      b.v.set(dir.x * power + rand(-1.5, 1.5), rand(3.5, 6.5) + Math.max(0, power - 8) * 0.8, dir.z * power + rand(-1.5, 1.5));
       b.w.set(dir.z, 0, -dir.x).multiplyScalar(rand(3, 8)).add(_u.set(rand(-2, 2), rand(-4, 4), rand(-2, 2)));
       return;
     }
@@ -160,7 +175,7 @@ export class Crowd {
     list.forEach(([mesh, i], k) => {
       const c = p.pieces[k];
       _m.fromArray(mesh.instanceMatrix.array, i * 16).decompose(c.p, c.q, _s);
-      c.s = _s.x; c.rest = false;
+      c.s = _s.x && s; c.rest = false;
       c.v.set(dir.x * power * rand(0.4, 1.1) + rand(-4, 4), rand(5, 12), dir.z * power * rand(0.4, 1.1) + rand(-4, 4));
       c.w.set(rand(-14, 14), rand(-14, 14), rand(-14, 14));
     });
@@ -205,18 +220,19 @@ export class Crowd {
     if (separate) this.#separate();
     for (const p of this.people) {
       if (p.state === 'gone') continue;
+      if (p.flash > 0 && (p.flash -= dt) <= 0) this.#tint(p, p.color);
       if (p.state === 'dead') { this.#dead(p, dt, a); continue; }
       if (p.kind !== 'usta') alive++;
       p.t -= dt; p.stagger = Math.max(0, p.stagger - dt * 4);
       a.nod = a.turn = a.lean = a.legL = a.legR = 0; a.splay = 0.08; a.lapUp = false; p.hop = 0;
 
       const toHeli = Math.atan2(heli.x - p.pos.x, heli.z - p.pos.z);
-      let want = p.yaw, sp = 0;
+      let want = p.yaw, sp = 0, tall = 1;
       if (p.state === 'usta') {
         a.legL = a.legR = -1.5; a.armL = -1.15 + Math.sin(t * 17) * 0.06; a.armR = -1.15 + Math.cos(t * 19) * 0.06; a.nod = 0.25; p.hop = -0.35;
       } else if (p.talk && p.kind !== 'boss') {
         want = toHeli; a.nod = -0.35;
-        if (p.kind === 'vibe') { p.hop = Math.abs(Math.sin(t * 7 + p.phase)) * 0.22; a.armL = a.armR = -2.75; a.lapUp = true; }
+        if (p.kind === 'vibe') { p.hop = Math.abs(Math.sin(t * 7 + p.phase)) * 0.3; tall = 0.78 + p.hop * 1.5; a.armL = a.armR = -2.75; a.lapUp = true; }
         else if (p.kind === 'know') { a.armL = -0.9; a.splay = -0.35; a.armR = -2.5 + Math.sin(t * 9 + p.phase) * 0.3; a.turn = Math.sin(t * 5) * 0.25; a.lean = -0.1; }
         else { a.armL = -1.7 + Math.sin(t * 5) * 0.5; a.armR = -1.7 - Math.sin(t * 5) * 0.5; a.splay = 0.6; }
       } else if (p.state === 'idle') {
@@ -241,7 +257,7 @@ export class Crowd {
         p.phase += dt * (run ? 15 : 4.2 * sp / (p.kind === 'boss' ? 2.6 : 1.5));
         const sw = Math.sin(p.phase);
         a.legL = sw * (run ? 1.05 : 0.6); a.legR = -a.legL;
-        if (run) { a.lean = 0.25; a.armL = -2.7 + Math.cos(p.phase) * 0.5; a.armR = -2.7 - Math.cos(p.phase) * 0.5; a.splay = 0.3; p.hop = Math.abs(sw) * 0.14; }
+        if (run) { a.lean = 0.25; a.armL = -2.7 + Math.cos(p.phase) * 0.5; a.armR = -2.7 - Math.cos(p.phase) * 0.5; a.splay = 0.3; p.hop = Math.abs(sw) * 0.2; tall = 0.88 + p.hop * 1.3; }
         else if (p.laptop) { a.armL = a.armR = -1.2; }
         else { a.armL = -sw * 0.6; a.armR = sw * 0.6; }
         if (p.kind === 'boss' && p.talk) { a.armL = -2.7 + Math.sin(t * 4) * 0.2; a.armR = a.armL; a.lapUp = true; }
@@ -252,7 +268,9 @@ export class Crowd {
       let dy = want - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       p.yaw += dy * Math.min(1, dt * 9);
       a.lean -= p.stagger * 0.5;
-      _b.compose(_p.set(p.pos.x, p.pos.y + p.hop, p.pos.z), p.q.setFromAxisAngle(_up, p.yaw), _s.setScalar(p.scale));
+      spring(p, tall, dt);
+      const thin = p.scale / Math.sqrt(p.sq);
+      _b.compose(_p.set(p.pos.x, p.pos.y + p.hop, p.pos.z), p.q.setFromAxisAngle(_up, p.yaw), _s.set(thin, p.scale * p.sq, thin));
       this.#pose(p, a);
     }
     this.alive = alive;
@@ -276,7 +294,7 @@ export class Crowd {
       });
       return;
     }
-    const b = p.body;
+    const b = p.body, fall = b.v.y;
     if (!p.rest) p.rest = stepBody(b, dt, groundY(b.p.x, b.p.z), 0.3 * s, 0.3);
     else {
       // Yere yatana kadar en yakın yatay duruşa döner.
@@ -285,10 +303,15 @@ export class Crowd {
       _q.setFromUnitVectors(_u, _h.normalize()).multiply(b.q);
       b.q.slerp(_q, Math.min(1, dt * 9));
     }
+    // Uçarken hız yönünde uzar, yere çarpınca yassılır.
+    if (fall < -2 && b.v.y >= 0) { p.sq = clamp(1 + fall * 0.06, 0.45, 0.85); p.sqv = 0; }
+    const speed = p.rest ? 0 : b.v.length();
+    spring(p, 1 + Math.min(0.55, speed * 0.045), dt);
+    if (speed > 1.5 && p.sq > 1) _h.copy(b.v).divideScalar(speed); else _h.copy(_up);
     const f = p.rest ? 0.25 : 1, w = p.deadT * 13 + p.flail;
     a.lean = a.nod = a.turn = 0; a.splay = 0.5; a.lapUp = false;
     a.legL = Math.sin(w) * 0.7 * f; a.legR = Math.cos(w * 0.9) * 0.7 * f; a.armL = -1.6 + Math.sin(w * 1.1) * 1.2 * f; a.armR = -1.4 + Math.cos(w) * 1.2 * f;
-    _b.compose(b.p, b.q, _s.setScalar(s * k)).multiply(_l.makeTranslation(0, -1, 0));
+    along(_b, _h, p.sq).multiply(_l.compose(_p.set(0, 0, 0), b.q, _s.setScalar(s * k))).multiply(_l.makeTranslation(0, -1, 0)).premultiply(_l.makeTranslation(b.p.x, b.p.y, b.p.z));
     const had = p.laptop; p.laptop = false; this.#pose(p, a); p.laptop = had;
   }
 

@@ -13,9 +13,9 @@ import { Heavy } from './heavy.js';
 
 // ---- Denge ayarları ----
 const RATE = 16, RAGE_RATE = 30;          // saniyedeki mermi
-const HEAT = 0.0068, COOL = 0.55;         // mermi başına ısı, saniyede soğuma
-const RAGE_TIME = 8, RAGE_KILL = 2.1;     // öfke süresi, vurma başına dolan yüzde
-const RAGE_FIRST = 5;                     // ilk dalgada kaç kat hızlı dolar
+const HEAT = 0.00227, COOL = 0.55;        // mermi başına ısı (aralıksız ateşte yaklaşık 28 sn), saniyede soğuma
+const RAGE_TIME = 8, RAGE_KILL = 6.3;     // öfke süresi, vurma başına dolan yüzde
+const RAGE_FIRST = 2;                     // ilk dalgada kaç kat hızlı dolar
 const HEAVY = {                           // bekleme (sn), patlama yarıçapı (m), hasar
   bomb: { cool: 10, r: 7, damage: 45, shake: 0.95 },
   rocket: { cool: 6, r: 5, damage: 30, shake: 0.7 },
@@ -313,7 +313,7 @@ function play(dt) {
   if (G.raging > 0) {
     G.raging -= real; G.rage = Math.max(0, G.raging / RAGE_TIME * 100); G.beat = (G.beat ?? 0) - real;
     if (G.beat < 0) { G.beat = 0.62; sound.play('heart', 1); }
-    if (G.raging <= 0) { G.rage = 0; sound.level = 1; }
+    if (G.raging <= 0) { G.raging = G.rage = 0; sound.level = 1; } // eksi kalan süre barın dolmasını engeller
   }
   if (G.comboT > 0 && (G.comboT -= real) <= 0) G.combo = 0;
   if ((G.zaafT -= real) < 0 && ui.radioT <= 0) { G.zaafT = rand(20, 32); radio('zaaf'); }

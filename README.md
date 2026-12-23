@@ -1,6 +1,6 @@
 # Sektör Bitti
 
-**Oyna:** https://yunusburkut.github.io/sektor-bitti/
+**Oyna:** https://yunusburkut.github.io/sektorbitti/
 
 Helikopterden game jam taradığın hiciv oyunu. Three.js r187, derleme adımı yok.
 

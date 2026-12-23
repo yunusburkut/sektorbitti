@@ -431,7 +431,6 @@ addEventListener('keydown', (e) => {
   if (KEYS[e.code]) input[KEYS[e.code]] = true;
   if (SLOTS[e.code] && !e.repeat) launch(SLOTS[e.code]);
   if (e.code === 'Space' && state === 'play') { e.preventDefault(); rage(); }
-  if (e.code === 'Space' && state === 'intro' && !e.repeat) { e.preventDefault(); action(); }
   if (e.code === 'Escape' && !e.repeat) pause(state === 'play');
   if (e.code === 'KeyM' && !e.repeat) $('mute').click();
 });
@@ -440,7 +439,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('blur', () => pause(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
 addEventListener('resize', resize);
-$('play').onclick = begin; $('again').onclick = begin; $('skip').onclick = () => state === 'intro' && action();
+$('play').onclick = begin; $('again').onclick = begin;
 $('resume').onclick = () => pause(false); $('rage').onclick = (e) => { e.currentTarget.blur(); rage(); };
 for (const k in HEAVY) $(k).onpointerdown = () => launch(k); // ikinci parmak da basabilsin diye click değil
 $('quit').onclick = () => { sound.suspend(false); sound.level = 0; reset(); setState('menu'); };
